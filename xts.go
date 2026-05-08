@@ -133,23 +133,23 @@ var routes = map[string]string{
 	"dealer.trades":               "/interactive/orders/dealertradebook",
 
 	// Market API endpoints
-	"market.login":                               "/apimarketdata/auth/login",
-	"market.logout":                              "/apimarketdata/auth/logout",
-	"market.config":                              "/apimarketdata/config/clientConfig",
-	"market.instruments.master":                  "/apimarketdata/instruments/master",
-	"market.instruments.subscription":            "/apimarketdata/instruments/subscription",
-	"market.instruments.unsubscription":          "/apimarketdata/instruments/subscription",
-	"market.instruments.ohlc":                    "/apimarketdata/instruments/ohlc",
-	"market.instruments.indexlist":               "/apimarketdata/instruments/indexlist",
-	"market.instruments.quotes":                  "/apimarketdata/instruments/quotes",
-	"market.search.instrumentsbyid":              "/apimarketdata/search/instrumentsbyid",
-	"market.search.instrumentsbystring":          "/apimarketdata/search/instruments",
-	"market.instruments.instrument.series":       "/apimarketdata/instruments/instrument/series",
-	"market.instruments.instrument.equitysymbol": "/apimarketdata/instruments/instrument/symbol",
-	"market.instruments.instrument.futuresymbol": "/apimarketdata/instruments/instrument/futureSymbol",
-	"market.instruments.instrument.optionsymbol": "/apimarketdata/instruments/instrument/optionsymbol",
-	"market.instruments.instrument.optiontype":   "/apimarketdata/instruments/instrument/optionType",
-	"market.instruments.instrument.expirydate":   "/apimarketdata/instruments/instrument/expiryDate",
+	"market.login":                               "/apibinarymarketdata/auth/login",
+	"market.logout":                              "/apibinarymarketdata/auth/logout",
+	"market.config":                              "/apibinarymarketdata/config/clientConfig",
+	"market.instruments.master":                  "/apibinarymarketdata/instruments/master",
+	"market.instruments.subscription":            "/apibinarymarketdata/instruments/subscription",
+	"market.instruments.unsubscription":          "/apibinarymarketdata/instruments/subscription",
+	"market.instruments.ohlc":                    "/apibinarymarketdata/instruments/ohlc",
+	"market.instruments.indexlist":               "/apibinarymarketdata/instruments/indexlist",
+	"market.instruments.quotes":                  "/apibinarymarketdata/instruments/quotes",
+	"market.search.instrumentsbyid":              "/apibinarymarketdata/search/instrumentsbyid",
+	"market.search.instrumentsbystring":          "/apibinarymarketdata/search/instruments",
+	"market.instruments.instrument.series":       "/apibinarymarketdata/instruments/instrument/series",
+	"market.instruments.instrument.equitysymbol": "/apibinarymarketdata/instruments/instrument/symbol",
+	"market.instruments.instrument.futuresymbol": "/apibinarymarketdata/instruments/instrument/futureSymbol",
+	"market.instruments.instrument.optionsymbol": "/apibinarymarketdata/instruments/instrument/optionsymbol",
+	"market.instruments.instrument.optiontype":   "/apibinarymarketdata/instruments/instrument/optionType",
+	"market.instruments.instrument.expirydate":   "/apibinarymarketdata/instruments/instrument/expiryDate",
 }
 
 // LoginResponse represents the login response
@@ -164,22 +164,23 @@ type LoginResponse struct {
 	} `json:"result"`
 }
 
-// InteractiveLogin performs login for interactive API
-func (c *XTSConnect) InteractiveLogin() (*LoginResponse, error) {
+// InteractiveLogin performs login for interactive API.
+// Returns raw JSON response, parsed response, and error.
+func (c *XTSConnect) InteractiveLogin() (rawJSON []byte, loginResp *LoginResponse, err error) {
 	params := map[string]string{
 		"appKey":    c.APIKey,
 		"secretKey": c.SecretKey,
 		"source":    c.Source,
 	}
 
-	resp, err := c.post("user.login", params)
+	rawJSON, err = c.post("user.login", params)
 	if err != nil {
-		return nil, err
+		return rawJSON, nil, err
 	}
 
-	var loginResp LoginResponse
-	if err := json.Unmarshal(resp, &loginResp); err != nil {
-		return nil, err
+	loginResp = &LoginResponse{}
+	if err := json.Unmarshal(rawJSON, loginResp); err != nil {
+		return rawJSON, nil, err
 	}
 
 	if loginResp.Result.Token != "" {
@@ -188,25 +189,26 @@ func (c *XTSConnect) InteractiveLogin() (*LoginResponse, error) {
 		c.IsInvestorClient = loginResp.Result.IsInvestorClient
 	}
 
-	return &loginResp, nil
+	return rawJSON, loginResp, nil
 }
 
-// MarketDataLogin performs login for market data API
-func (c *XTSConnect) MarketDataLogin() (*LoginResponse, error) {
+// MarketDataLogin performs login for market data API.
+// Returns raw JSON response, parsed response, and error.
+func (c *XTSConnect) MarketDataLogin() (rawJSON []byte, loginResp *LoginResponse, err error) {
 	params := map[string]string{
 		"appKey":    c.APIKey,
 		"secretKey": c.SecretKey,
 		"source":    c.Source,
 	}
 
-	resp, err := c.post("market.login", params)
+	rawJSON, err = c.post("market.login", params)
 	if err != nil {
-		return nil, err
+		return rawJSON, nil, err
 	}
 
-	var loginResp LoginResponse
-	if err := json.Unmarshal(resp, &loginResp); err != nil {
-		return nil, err
+	loginResp = &LoginResponse{}
+	if err := json.Unmarshal(rawJSON, loginResp); err != nil {
+		return rawJSON, nil, err
 	}
 
 	if loginResp.Result.Token != "" {
@@ -215,7 +217,7 @@ func (c *XTSConnect) MarketDataLogin() (*LoginResponse, error) {
 		c.IsInvestorClient = false
 	}
 
-	return &loginResp, nil
+	return rawJSON, loginResp, nil
 }
 
 // PlaceOrderParams represents order placement parameters
@@ -424,6 +426,42 @@ func (c *XTSConnect) GetMaster(exchangeSegmentList []string) ([]byte, error) {
 	return c.post("market.instruments.master", params)
 }
 
+// GetExpiryDates retrieves available expiry dates for a given underlying symbol.
+// Typical usage for Bank Nifty options:
+//
+//	exchangeSegment = ExchangeNSEFO
+//	series          = "OPTIDX"
+//	symbol          = "BANKNIFTY"
+func (c *XTSConnect) GetExpiryDates(exchangeSegment, series, symbol string) ([]byte, error) {
+	params := map[string]string{
+		"exchangeSegment": exchangeSegment,
+		"series":          series,
+		"symbol":          symbol,
+	}
+
+	return c.get("market.instruments.instrument.expirydate", params)
+}
+
+// SearchInstrumentsByString searches instruments by a free-form text string.
+// This is typically used to look up ExchangeInstrumentID values given a symbol.
+func (c *XTSConnect) SearchInstrumentsByString(searchString string) ([]byte, error) {
+	params := map[string]string{
+		"searchString": searchString,
+	}
+
+	return c.get("market.search.instrumentsbystring", params)
+}
+
+// GetInstrumentsByID fetches instrument details (e.g. LotSize) by exchange segment and instrument ID.
+// Request body: {"source": "WebAPI", "instruments": [{"exchangeSegment": 2, "exchangeInstrumentID": 60254}]}
+func (c *XTSConnect) GetInstrumentsByID(source string, instruments []map[string]interface{}) ([]byte, error) {
+	params := map[string]interface{}{
+		"source":      source,
+		"instruments": instruments,
+	}
+	return c.post("market.search.instrumentsbyid", params)
+}
+
 // HTTP request methods
 func (c *XTSConnect) get(route string, params interface{}) ([]byte, error) {
 	return c.request("GET", route, params)
@@ -521,10 +559,10 @@ func (c *XTSConnect) request(method, route string, params interface{}) ([]byte, 
 		var errResp map[string]interface{}
 		if err := json.Unmarshal(body, &errResp); err == nil {
 			if desc, ok := errResp["description"].(string); ok {
-				return nil, fmt.Errorf("API error: %s", desc)
+				return nil, fmt.Errorf("API error: %s | response: %s", desc, string(body))
 			}
 		}
-		return nil, fmt.Errorf("HTTP error: %d", resp.StatusCode)
+		return nil, fmt.Errorf("HTTP error: %d | response: %s", resp.StatusCode, string(body))
 	}
 
 	return body, nil
